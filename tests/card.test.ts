@@ -421,6 +421,61 @@ describe("card", () => {
     expect(root(card).textContent).toContain("Solar tomorrow");
   });
 
+  test("Forecast shows the heat pump block only when heat_pump is configured", async () => {
+    const heat_pump = { name: "S1156", cop: "sensor.cop", loadcast_component: "Värmepump" };
+    const states = {
+      ...eveningStates,
+      "sensor.loadcast": ["48", { forecast: [], components: { Värmepump: { forecast_24h_kwh: 23.06 } } }],
+      "sensor.cop": ["3.1", {}],
+    } as typeof eveningStates;
+    let card = await mount({ ...houseConfig, default_view: "forecast" }, states);
+    expect(root(card).querySelector(".heat-pump")).toBeNull();
+    card = await mount({ ...houseConfig, default_view: "forecast", heat_pump }, states);
+    const text = root(card).querySelector(".heat-pump")?.textContent?.replace(/\s+/g, " ") ?? "";
+    expect(text).toContain("S1156, next 24 h");
+    expect(text).toContain("~23 kWh");
+    expect(text).toContain("3.1");
+    expect(text).toContain("~71 kWh");
+  });
+
+  test("Review reads LoadCast at the period start and shows the heat pump's outcome", async () => {
+    const now = Date.now() / 1000;
+    const calls: Record<string, unknown>[] = [];
+    const heat_pump = {
+      cop_yesterday: "sensor.cop_yesterday",
+      energy: "sensor.hp_energy",
+      heat: "sensor.hp_heat",
+      loadcast_component: "Värmepump",
+    };
+    const states = { ...eveningStates, "sensor.cop_yesterday": ["3.2", {}] } as typeof eveningStates;
+    const card = await mount({ ...houseConfig, heat_pump }, states);
+    const hass = makeHass(states);
+    hass.callWS = (async (msg: Record<string, unknown>) => {
+      calls.push(msg);
+      if (msg.no_attributes === false) {
+        return { "sensor.loadcast": [{ s: "48", a: { components: { Värmepump: { forecast_24h_kwh: 24 } } }, lu: now - 24 * 3600 }] };
+      }
+      return {
+        "sensor.hp_energy": [{ s: "5000", lu: now - 25 * 3600 }, { s: "5022", lu: now - 600 }],
+        "sensor.hp_heat": [{ s: "20000", lu: now - 25 * 3600 }, { s: "20066", lu: now - 600 }],
+      };
+    }) as HomeAssistant["callWS"];
+    card.hass = hass;
+    tab(card, "Review").click();
+    await card.updateComplete;
+    await new Promise((r) => setTimeout(r, 0));
+    await card.updateComplete;
+    expect(calls).toHaveLength(2);
+    expect(calls.find((c) => c.no_attributes === false)).toMatchObject({ entity_ids: ["sensor.loadcast"] });
+    const text = root(card).querySelector(".heat-pump")?.textContent?.replace(/\s+/g, " ") ?? "";
+    expect(text).toContain("Heat pump");
+    expect(text).toContain("22 kWh");
+    expect(text).toContain("forecast ~24 kWh");
+    expect(text).toContain("66 kWh");
+    expect(text).toContain("3.0");
+    expect(text).toContain("yesterday 3.2");
+  });
+
   test("Review fetches history once, shows what happened and switches to 12 h", async () => {
     const now = Date.now() / 1000;
     const calls: Record<string, unknown>[] = [];

@@ -1,6 +1,6 @@
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { DETAIL_HOURS, detailEntities, type DetailHistory } from "./details";
-import { buildReviewInput, fetchHistory, reviewEntities } from "./history";
+import { buildReviewInput, fetchAttributesAt, fetchHistory, reviewEntities } from "./history";
 import { computeModel, type Model } from "./model";
 import { computeReview } from "./review";
 import {
@@ -24,7 +24,7 @@ import { renderReview, type ReviewHours, type ReviewState } from "./views/review
 import { VEHICLE_HOURS, type VehicleChartState } from "./views/vehicle";
 
 const CARD_TYPE = "power-flow-card-now-flow-forecast";
-export const VERSION = "0.14.1";
+export const VERSION = "0.15.0";
 const VIEWS: ViewName[] = ["now", "flow", "forecast", "review", "price"];
 
 /** The views this card offers: `views` from the config (valid ones, in its order), else all. */
@@ -157,9 +157,14 @@ export class PowerFlowCardNowFlowForecast extends LitElement {
     this._reviewFetchedAt = end;
     this._review = { ...this._review, loading: true, error: undefined };
     try {
-      const history = await fetchHistory(hass, reviewEntities(config), start, end);
+      const loadcast = config.heat_pump?.loadcast_component ? config.loadcast?.forecast : undefined;
+      const [history, loadcastAtStart] = await Promise.all([
+        fetchHistory(hass, reviewEntities(config), start, end),
+        // The heat pump's forecast for the period, as LoadCast saw it then; Review works without it
+        loadcast ? fetchAttributesAt(hass, loadcast, start).catch(() => null) : Promise.resolve(null),
+      ]);
       if (request !== this._reviewRequest) return;
-      const data = computeReview(buildReviewInput(hass, config, history, start, end));
+      const data = computeReview(buildReviewInput(hass, config, history, start, end, loadcastAtStart));
       this._review = { hours, data, loading: false };
     } catch (err) {
       if (request !== this._reviewRequest) return;

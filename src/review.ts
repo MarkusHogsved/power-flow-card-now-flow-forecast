@@ -1,6 +1,7 @@
 // Review: what happened over the last 12/24 hours, computed from recorder
 // history. Everything here is pure - the card fetches the history
 // (src/history.ts) and the view only renders the result.
+import { computeHeatPumpReview, type HeatPumpReview, type HeatPumpReviewInput } from "./heatpump";
 
 /** One history sample: time in ms, value (NaN when unknown/unavailable). */
 export interface Point {
@@ -185,6 +186,8 @@ export interface ReviewInput {
   loads: ReviewLoad[];
   /** Phase currents in A. */
   phases: Series[];
+  /** Only with `heat_pump` configured. */
+  heatPump?: HeatPumpReviewInput;
 }
 
 export interface ReviewEvent {
@@ -237,6 +240,8 @@ export interface Review {
   /** Runs to mark on the chart. */
   marks: { start: number; end: number; color: string; name: string }[];
   events: ReviewEvent[];
+  /** What the heat pump used and gave, null without `heat_pump`. */
+  heatPump: HeatPumpReview | null;
 }
 
 const BATTERY_RUN_W = 500;
@@ -454,5 +459,6 @@ export const computeReview = (input: ReviewInput): Review => {
     bucketMs,
     marks,
     events,
+    heatPump: input.heatPump ? computeHeatPumpReview(input.heatPump, start, end) : null,
   };
 };

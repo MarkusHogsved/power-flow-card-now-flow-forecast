@@ -103,6 +103,13 @@ loadcast:
   forecast: sensor.loadcast_forecast_next_24_h
   error: sensor.loadcast_forecast_error_yesterday
 battery_plan: sensor.home_battery_charge_plan
+heat_pump:
+  name: Heat pump
+  cop: sensor.heat_pump_cop_7_days
+  cop_yesterday: sensor.heat_pump_cop_yesterday
+  energy: sensor.heat_pump_energy
+  heat: sensor.heat_pump_produced_heat_total
+  loadcast_component: Heat pump
 ```
 
 ### Options
@@ -146,6 +153,11 @@ battery_plan: sensor.home_battery_charge_plan
 | `fuse_current` | Main fuse in A, default 25. |
 | `loadcast.forecast` | LoadCast *forecast next 24 h* sensor (attribute `forecast`). Also gives *~x kWh more* under the grid node in Now: grid energy still expected before midnight (see below). |
 | `loadcast.error` | LoadCast *forecast error yesterday* sensor (%). |
+| `heat_pump.name` | Label of the heat pump blocks in Forecast and Review. Default *Heat pump*. |
+| `heat_pump.cop` | The current COP (a unitless number), e.g. a rolling 7-day average. Forecast shows it and multiplies the forecast electricity by it for the heat to expect. |
+| `heat_pump.cop_yesterday` | Yesterday's COP. Review shows it next to the period's own COP when it has a value. |
+| `heat_pump.energy` / `heat_pump.heat` | Cumulative electricity used and heat produced (kWh, `total_increasing`). Review takes what each rose by over the period and the COP from them (heat ÷ electricity, from 0.5 kWh of electricity). A counter that went down during the period (reset, new meter) or has no history counts as unknown. |
+| `heat_pump.loadcast_component` | The heat pump's component name in the LoadCast forecast sensor's `components` attribute (`loadcast.forecast`). Forecast shows its `forecast_24h_kwh`; Review reads the same value as it stood at the start of the period (one extra small history request, with attributes) and scales it to the period: half of it for 12 h. |
 | `battery_plan` | Planned grid charging of the home batteries: an entity whose attribute `windows` lists `{start, end, kwh, target_soc, name}` (ISO times; `kwh`, `target_soc` and `name` optional). Forecast stacks the energy on the demand chart, lists each window (when, how much, to what level) and counts it in *Will the battery last?*. With the entity but no windows it says *No grid charging planned*. |
 
 Clicking a node, battery, load or tile opens Home Assistant's more-info
@@ -180,6 +192,10 @@ recorder must keep at least 24 hours (the default is 10 days).
   price verdict.
 - **Peak grid** is the highest import; the highest phase is a 5-minute
   average, since a main fuse tolerates brief peaks.
+- **Heat pump** (with `heat_pump`): electricity used and heat produced over
+  the period from the two counters, the COP they give, LoadCast's forecast
+  for the same period and yesterday's COP. Forecast shows the pump's
+  electricity for the next 24 h, the current COP and the heat to expect.
 
 ## On a wall display
 
