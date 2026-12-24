@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import pkg from "../package.json";
 import { PowerFlowCardNowFlowForecast, VERSION } from "../src/power-flow-card-now-flow-forecast";
 import type { CardConfig, HomeAssistant } from "../src/types";
@@ -704,6 +704,12 @@ describe("card", () => {
   });
 
   test("Price view: a card with only the prices, no tabs, bars with time and price", async () => {
+    // Mid-morning: late in the evening no cheapest block is left today and a tile drops out
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 9, 20, 9, 0));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const quarters = Array.from({ length: 96 }, (_, i) => 1 + (i % 8) / 10);
     const states = {
       ...eveningStates,
