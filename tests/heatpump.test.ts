@@ -99,11 +99,24 @@ describe("counterDelta", () => {
     expect(counterDelta(steps([[0, 1000], [12, 990]]), T0, T0 + 24 * H)).toBeNull();
   });
 
-  test("fewer than two known values is unknown", () => {
+  test("no known value is unknown; a known start that never changed rose by 0", () => {
     expect(counterDelta(undefined, T0, T0 + 24 * H)).toBeNull();
     expect(counterDelta([], T0, T0 + 24 * H)).toBeNull();
-    expect(counterDelta(steps([[0, 1000]]), T0, T0 + 24 * H)).toBeNull();
     expect(counterDelta(steps([[0, NaN], [4, NaN]]), T0, T0 + 24 * H)).toBeNull();
+    expect(counterDelta(steps([[-3, 1000]]), T0, T0 + 24 * H)).toBe(0);
+  });
+
+  test("a counter that comes back mid-period has no baseline: unknown (Codex #40)", () => {
+    // Unavailable at the start, back at 05:00: 10 kWh would pass for the whole period
+    expect(counterDelta(steps([[-2, NaN], [5, 1000], [23, 1010]]), T0, T0 + 24 * H)).toBeNull();
+    // No history before the period at all
+    expect(counterDelta(steps([[1, 1000], [23, 1010]]), T0, T0 + 24 * H)).toBeNull();
+  });
+
+  test("a numeric start state, or a first reading within 5 minutes, is the baseline", () => {
+    expect(counterDelta(steps([[-2, 1000], [23, 1010]]), T0, T0 + 24 * H)).toBe(10);
+    expect(counterDelta(steps([[-2, NaN], [4 / 60, 1000], [23, 1010]]), T0, T0 + 24 * H)).toBe(10);
+    expect(counterDelta(steps([[-2, NaN], [6 / 60, 1000], [23, 1010]]), T0, T0 + 24 * H)).toBeNull();
   });
 
   test("energySeries converts Wh to kWh by the entity's unit", () => {
@@ -147,6 +160,17 @@ describe("computeHeatPumpReview", () => {
     expect(r.cop).toBeNull();
     expect(r.forecastKwh).toBeNull();
     expect(heatPumpReviewTexts(makeHass({}), r).tiles[2]).toMatchObject({ value: "–", sub: "too little to tell" });
+  });
+
+  test("heat counter back only mid-period: heat and COP unknown, not a COP over different times", () => {
+    const r = computeHeatPumpReview(
+      { name: "Heat pump", energy, heat: steps([[-1, NaN], [12, 20036], [23, 20070]]), forecast24hKwh: null, copYesterday: null },
+      T0,
+      T0 + 24 * H,
+    );
+    expect(r.electricityKwh).toBe(23);
+    expect(r.heatKwh).toBeNull();
+    expect(r.cop).toBeNull();
   });
 
   test("a reset heat counter: heat and COP unknown, electricity kept", () => {

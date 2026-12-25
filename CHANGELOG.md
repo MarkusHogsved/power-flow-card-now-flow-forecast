@@ -11,7 +11,7 @@
   that gives (from 0.5 kWh of electricity), LoadCast's forecast for the same
   period - read from the forecast sensor's history at the period start,
   scaled to the period's length - and yesterday's COP. A counter that resets
-  during the period, or has no history, counts as unknown (–). Without
+  during the period, or has no value at its start, counts as unknown (–). Without
   `heat_pump` nothing changes.
 
 ## 0.14.1

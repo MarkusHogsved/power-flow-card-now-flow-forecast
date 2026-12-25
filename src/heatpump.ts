@@ -10,6 +10,8 @@ const HOUR = 3_600_000;
 export const COP_MIN_KWH = 0.5;
 /** A counter that drops by more than this has been reset or replaced. */
 const RESET_TOLERANCE_KWH = 0.001;
+/** The first reading may come this long after the period start (the recorder's start state can lag a little). */
+const BASELINE_TOLERANCE_MS = 5 * 60_000;
 const ENERGY_FACTORS: Record<string, number> = { wh: 0.001, kwh: 1, mwh: 1000 };
 
 export const heatPumpName = (config: CardConfig): string => config.heat_pump?.name ?? "Heat pump";
@@ -59,10 +61,14 @@ export const heatPumpForecast = (hass: HomeAssistant, config: CardConfig): HeatP
 
 /**
  * What a cumulative energy counter (total_increasing) rose by over
- * [start, end]: the last known value at or before the end minus the first
- * known value from the start on. null when there are fewer than two known
- * values or the counter went down on the way (reset or a new meter) - a
- * guess there would be worse than nothing.
+ * [start, end]: the last known value at or before the end minus the value at
+ * the start. The start needs a known value - the state that held then, or a
+ * reading at most BASELINE_TOLERANCE_MS later - otherwise a counter that came
+ * back mid-period would pass a part of the period off as the whole (and
+ * electricity and heat could cover different times, giving a wrong COP).
+ * null without that baseline or when the counter went down on the way (reset
+ * or a new meter) - a guess there would be worse than nothing. A counter that
+ * did not change from a known start rose by 0.
  */
 export const counterDelta = (s: Series | undefined, start: number, end: number): number | null => {
   if (!s?.length) return null;
@@ -70,7 +76,7 @@ export const counterDelta = (s: Series | undefined, start: number, end: number):
   let from = -1;
   for (let i = 0; i < s.length && s[i].t <= start; i++) from = i;
   const known = s.slice(Math.max(from, 0)).filter((p) => p.t <= end && Number.isFinite(p.v));
-  if (known.length < 2) return null;
+  if (!known.length || known[0].t > start + BASELINE_TOLERANCE_MS) return null;
   for (let i = 1; i < known.length; i++) {
     if (known[i].v < known[i - 1].v - RESET_TOLERANCE_KWH) return null;
   }
