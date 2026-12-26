@@ -4,7 +4,8 @@
 
 - Review lists a battery's charging once when its power sensor is also set up
   as a large load, e.g. a UPS drawn under the building it charges from in the
-  tree layout. The battery's own entry stays (it has the level).
+  tree layout. The battery's own entry stays (it has the level), and finds
+  charging from the large load's `threshold`.
 
 ## 0.15.0
 

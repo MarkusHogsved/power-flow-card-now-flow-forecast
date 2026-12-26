@@ -156,6 +156,8 @@ export interface ReviewBattery {
   soc?: Series;
   /** The battery whose lowest level is shown (the main battery). */
   primary?: boolean;
+  /** Its charging is also a large load: found from this power (W), as that load would be. */
+  loadThreshold?: number;
 }
 
 export interface ReviewLoad {
@@ -363,7 +365,14 @@ export const computeReview = (input: ReviewInput): Review => {
   for (const b of input.batteries) {
     if (!b.power) continue;
     const charge = mapSeries(b.power, (v) => (Number.isFinite(v) ? Math.max(v, 0) : v));
-    const runs = findRuns(charge, BATTERY_RUN_W, start, end, BATTERY_MIN_MS, MERGE_GAP_MS);
+    const runs = findRuns(
+      charge,
+      b.loadThreshold ?? BATTERY_RUN_W,
+      start,
+      end,
+      b.loadThreshold !== undefined ? LOAD_MIN_MS : BATTERY_MIN_MS,
+      MERGE_GAP_MS,
+    );
     addRuns({ kind: "battery", name: b.name, color: BATTERY_COLOR }, charge, runs, b.soc);
   }
 

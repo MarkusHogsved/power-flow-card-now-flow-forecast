@@ -5,7 +5,7 @@ import { componentForecastKwh, energySeries, heatPumpName } from "./heatpump";
 import { LOAD_PALETTE } from "./model";
 import type { ReviewBattery, ReviewInput, ReviewLoad, Series } from "./review";
 import { mapSeries, sumSeries } from "./review";
-import type { CardConfig, EntityList, HomeAssistant } from "./types";
+import type { BatteryConfig, CardConfig, EntityList, HomeAssistant } from "./types";
 
 /** Compressed state from history/history_during_period (times in seconds). */
 interface CompressedState {
@@ -117,6 +117,11 @@ export const buildReviewInput = (
   loadcastAtStart?: Record<string, unknown> | null,
 ): ReviewInput => {
   const grid = config.grid?.entity ? powerSeries(hass, history, [config.grid.entity]) : undefined;
+  // A battery's charging also set up as a large load (a UPS drawn under its building in Now): the battery lists it
+  const isChargeOf = (b: BatteryConfig, id: string) => {
+    const ids = b.entity !== undefined ? (b.invert_state ? [] : list(b.entity)) : list(b.charge_entity);
+    return ids.length === 1 && ids[0] === id;
+  };
   const batteries: ReviewBattery[] = (config.batteries ?? []).map((b, i, all) => {
     let power: Series | undefined;
     if (b.entity !== undefined) {
@@ -128,21 +133,17 @@ export const buildReviewInput = (
       power = charge && discharge ? sumSeries([charge, mapSeries(discharge, (v) => -v)]) : charge;
     }
     const firstOutside = all.findIndex((x) => !x.inside_home);
+    const load = config.large_loads?.find((l) => isChargeOf(b, l.entity));
     return {
       name: b.name ?? friendlyName(hass, b.state_of_charge),
       power,
       soc: present(history, b.state_of_charge),
       primary: i === (firstOutside >= 0 ? firstOutside : 0),
+      ...(load ? { loadThreshold: load.threshold ?? DEFAULT_LOAD_THRESHOLD_W } : {}),
     };
   });
-  // A battery's charging also set up as a large load (a UPS drawn under its building in Now): the battery lists it
-  const isBatteryCharge = (id: string) =>
-    (config.batteries ?? []).some((b) => {
-      const ids = b.entity !== undefined ? (b.invert_state ? [] : list(b.entity)) : list(b.charge_entity);
-      return ids.length === 1 && ids[0] === id;
-    });
   const loads: ReviewLoad[] = (config.large_loads ?? []).flatMap((l, i) => {
-    if (isBatteryCharge(l.entity)) return [];
+    if ((config.batteries ?? []).some((b) => isChargeOf(b, l.entity))) return [];
     const power = powerSeries(hass, history, [l.entity]);
     return power
       ? [{
