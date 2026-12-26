@@ -351,4 +351,26 @@ describe("history", () => {
     expect(listed.map((e) => e.kind)).toEqual(["battery"]);
     expect(listed[0].kwh).toBeCloseTo((power * 2) / 1000, 2);
   });
+
+  test("a battery that charges and discharges at once keeps the large load's gross charging", () => {
+    const input = buildReviewInput(
+      makeHass({ "sensor.ups_in": "0", "sensor.ups_out": "0" }),
+      {
+        ...houseConfig,
+        batteries: [
+          { name: "UPS", state_of_charge: "sensor.ups", charge_entity: "sensor.ups_in", discharge_entity: "sensor.ups_out" },
+        ],
+        large_loads: [{ name: "UPS", entity: "sensor.ups_in", threshold: 150 }],
+      },
+      {
+        "sensor.ups_in": [{ t: 0, v: 0 }, { t: H, v: 1000 }, { t: 3 * H, v: 0 }],
+        "sensor.ups_out": [{ t: 0, v: 0 }, { t: H, v: 950 }, { t: 3 * H, v: 0 }],
+      },
+      0,
+      12 * H,
+    );
+    const listed = computeReview(input).events.filter((e) => e.name === "UPS");
+    expect(listed.map((e) => e.kind)).toEqual(["battery"]);
+    expect(listed[0].kwh).toBeCloseTo(2, 2);
+  });
 });

@@ -134,12 +134,13 @@ export const buildReviewInput = (
     }
     const firstOutside = all.findIndex((x) => !x.inside_home);
     const load = config.large_loads?.find((l) => isChargeOf(b, l.entity));
+    const loadPower = load && powerSeries(hass, history, [load.entity]);
     return {
       name: b.name ?? friendlyName(hass, b.state_of_charge),
       power,
       soc: present(history, b.state_of_charge),
       primary: i === (firstOutside >= 0 ? firstOutside : 0),
-      ...(load ? { loadThreshold: load.threshold ?? DEFAULT_LOAD_THRESHOLD_W } : {}),
+      ...(loadPower ? { load: { power: loadPower, threshold: load.threshold ?? DEFAULT_LOAD_THRESHOLD_W } } : {}),
     };
   });
   const loads: ReviewLoad[] = (config.large_loads ?? []).flatMap((l, i) => {
