@@ -307,4 +307,70 @@ describe("history", () => {
     expect(input.batteries[1].power).toEqual([{ t: 0, v: 1500 }]);
     expect(input.batteries.map((b) => b.primary)).toEqual([false, true]);
   });
+
+  test("a battery's charging that is also a large load comes once, as the battery", () => {
+    const hass = makeHass({ "sensor.ups_power": "900", "sensor.ups_out": "0", "sensor.pump": "900" });
+    const names = (battery: object) =>
+      buildReviewInput(
+        hass,
+        {
+          ...houseConfig,
+          batteries: [{ name: "UPS", state_of_charge: "sensor.ups", inside_home: true, ...battery }],
+          large_loads: [
+            { name: "UPS", entity: "sensor.ups_power", under: "Garage" },
+            { name: "Pump", entity: "sensor.pump" },
+          ],
+        },
+        { "sensor.ups_power": [{ t: 0, v: 900 }], "sensor.ups_out": [{ t: 0, v: 0 }], "sensor.pump": [{ t: 0, v: 900 }] },
+        0,
+        H,
+      ).loads.map((l) => l.name);
+    expect(names({ entity: "sensor.ups_power" })).toEqual(["Pump"]);
+    expect(names({ charge_entity: "sensor.ups_power", discharge_entity: "sensor.ups_out" })).toEqual(["Pump"]);
+    // Inverted or summed with others, the sensor is not the battery's charging as such
+    expect(names({ entity: "sensor.ups_power", invert_state: true })).toEqual(["UPS", "Pump"]);
+    expect(names({ entity: ["sensor.ups_power", "sensor.other"] })).toEqual(["UPS", "Pump"]);
+  });
+
+  test.each([
+    [150, 300],
+    [2000, 1000],
+  ])("large load from %i W: a charge at %i W is listed once, as the battery", (threshold, power) => {
+    const input = buildReviewInput(
+      makeHass({ "sensor.ups_power": "0" }),
+      {
+        ...houseConfig,
+        batteries: [{ name: "UPS", state_of_charge: "sensor.ups", entity: "sensor.ups_power", inside_home: true }],
+        large_loads: [{ name: "UPS", entity: "sensor.ups_power", threshold }],
+      },
+      { "sensor.ups_power": [{ t: 0, v: 0 }, { t: H, v: power }, { t: 3 * H, v: 0 }] },
+      0,
+      12 * H,
+    );
+    const listed = computeReview(input).events.filter((e) => e.name === "UPS");
+    expect(listed.map((e) => e.kind)).toEqual(["battery"]);
+    expect(listed[0].kwh).toBeCloseTo((power * 2) / 1000, 2);
+  });
+
+  test("a battery that charges and discharges at once keeps the large load's gross charging", () => {
+    const input = buildReviewInput(
+      makeHass({ "sensor.ups_in": "0", "sensor.ups_out": "0" }),
+      {
+        ...houseConfig,
+        batteries: [
+          { name: "UPS", state_of_charge: "sensor.ups", charge_entity: "sensor.ups_in", discharge_entity: "sensor.ups_out" },
+        ],
+        large_loads: [{ name: "UPS", entity: "sensor.ups_in", threshold: 150 }],
+      },
+      {
+        "sensor.ups_in": [{ t: 0, v: 0 }, { t: H, v: 1000 }, { t: 3 * H, v: 0 }],
+        "sensor.ups_out": [{ t: 0, v: 0 }, { t: H, v: 950 }, { t: 3 * H, v: 0 }],
+      },
+      0,
+      12 * H,
+    );
+    const listed = computeReview(input).events.filter((e) => e.name === "UPS");
+    expect(listed.map((e) => e.kind)).toEqual(["battery"]);
+    expect(listed[0].kwh).toBeCloseTo(2, 2);
+  });
 });
