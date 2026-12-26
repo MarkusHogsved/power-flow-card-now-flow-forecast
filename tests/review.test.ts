@@ -332,20 +332,23 @@ describe("history", () => {
     expect(names({ entity: ["sensor.ups_power", "sensor.other"] })).toEqual(["UPS", "Pump"]);
   });
 
-  test("a weak charge that only the large load's threshold finds is still listed, as the battery", () => {
+  test.each([
+    [150, 300],
+    [2000, 1000],
+  ])("large load from %i W: a charge at %i W is listed once, as the battery", (threshold, power) => {
     const input = buildReviewInput(
       makeHass({ "sensor.ups_power": "0" }),
       {
         ...houseConfig,
         batteries: [{ name: "UPS", state_of_charge: "sensor.ups", entity: "sensor.ups_power", inside_home: true }],
-        large_loads: [{ name: "UPS", entity: "sensor.ups_power", threshold: 150 }],
+        large_loads: [{ name: "UPS", entity: "sensor.ups_power", threshold }],
       },
-      { "sensor.ups_power": [{ t: 0, v: 0 }, { t: H, v: 300 }, { t: 3 * H, v: 0 }] },
+      { "sensor.ups_power": [{ t: 0, v: 0 }, { t: H, v: power }, { t: 3 * H, v: 0 }] },
       0,
       12 * H,
     );
     const listed = computeReview(input).events.filter((e) => e.name === "UPS");
     expect(listed.map((e) => e.kind)).toEqual(["battery"]);
-    expect(listed[0].kwh).toBeCloseTo(0.6, 2);
+    expect(listed[0].kwh).toBeCloseTo((power * 2) / 1000, 2);
   });
 });
