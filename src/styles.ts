@@ -445,16 +445,24 @@ export const styles = css`
     font-size: 13px;
     line-height: 19px;
   }
-  .review-tiles {
+  .review-tiles,
+  .hp-tiles {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
     gap: 8px;
   }
-  .review-tiles .stat b {
+  .review-tiles .stat b,
+  .hp-tiles .stat b {
     font-size: 15px;
   }
-  .review-tiles .stat .muted {
+  .review-tiles .stat .muted,
+  .hp-tiles .stat .muted {
     font-size: 11px;
+  }
+  .heat-pump {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
   .legend {
     display: flex;

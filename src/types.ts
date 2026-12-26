@@ -140,6 +140,21 @@ export interface LoadCastConfig {
   error?: string;
 }
 
+export interface HeatPumpConfig {
+  /** Label, default "Heat pump". */
+  name?: string;
+  /** The current COP (unitless), e.g. a rolling 7-day average. */
+  cop?: string;
+  /** Yesterday's COP (unitless). Review shows it when available. */
+  cop_yesterday?: string;
+  /** Cumulative electricity used (kWh, total_increasing). Review: what the pump used. */
+  energy?: string;
+  /** Cumulative heat produced (kWh, total_increasing). Review: what the pump gave. */
+  heat?: string;
+  /** The heat pump's component name in the LoadCast forecast sensor's `components` attribute. */
+  loadcast_component?: string;
+}
+
 export interface CardConfig {
   type: string;
   default_view?: ViewName;
@@ -184,4 +199,10 @@ export interface CardConfig {
    * Forecast stacks it on the demand chart and says when and how much.
    */
   battery_plan?: string;
+  /**
+   * A heat pump: Forecast shows LoadCast's electricity for it over the next
+   * 24 h, the current COP and the heat to expect; Review what it used, gave
+   * and the COP that came out of it.
+   */
+  heat_pump?: HeatPumpConfig;
 }

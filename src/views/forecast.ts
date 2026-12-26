@@ -18,8 +18,10 @@ import {
   type SolarHour,
 } from "../forecast";
 import { formatEnergy, formatNumber, formatPercent, formatUntil, readNumber } from "../hass";
+import { heatPumpForecast, type HeatPumpForecast } from "../heatpump";
 import { COLORS } from "../model";
 import { t } from "../strings";
+import type { HomeAssistant } from "../types";
 import type { ViewContext } from "./context";
 
 const W = 400;
@@ -131,6 +133,38 @@ const solarChart = (hours: ForecastHour[], solar: SolarHour[]) => {
       <text x="0" y=${SVG_H - 2}>${t("forecast.now")}</text>
       ${ticks.map(({ h, i }) => svg`<text x=${x(i) - 7} y=${SVG_H - 2}>${hh(h.start)}</text>`)}
     </svg>
+  `;
+};
+
+/** The heat pump block's title and tiles ("–" for what is not known). */
+export const heatPumpForecastTexts = (hass: HomeAssistant, f: HeatPumpForecast) => ({
+  title: t("heat_pump.forecast_title", { name: f.name }),
+  tiles: [
+    { key: "electricity", label: t("heat_pump.electricity"), value: f.kwh !== null ? `~${formatEnergy(hass, f.kwh)}` : "–", sub: t("heat_pump.forecast") },
+    { key: "cop", label: t("heat_pump.cop"), value: f.cop !== null ? formatNumber(hass, f.cop, 1) : "–", sub: t("heat_pump.cop_now") },
+    { key: "heat", label: t("heat_pump.heat"), value: f.heatKwh !== null ? `~${formatEnergy(hass, f.heatKwh)}` : "–", sub: t("heat_pump.expected") },
+  ],
+});
+
+const heatPumpBlock = (ctx: ViewContext) => {
+  const f = heatPumpForecast(ctx.hass, ctx.config);
+  if (!f) return nothing;
+  const x = heatPumpForecastTexts(ctx.hass, f);
+  const entity: Record<string, string | undefined> = {
+    electricity: ctx.config.loadcast?.forecast,
+    cop: ctx.config.heat_pump?.cop,
+  };
+  return html`
+    <div class="heat-pump">
+      <span class="section-title">${x.title}</span>
+      <div class="hp-tiles">
+        ${x.tiles.map(
+          (tile) => html`<div class="stat" @click=${() => ctx.moreInfo(entity[tile.key])}>
+            <span class="muted">${tile.label}</span><b>${tile.value}</b><span class="muted">${tile.sub}</span>
+          </div>`,
+        )}
+      </div>
+    </div>
   `;
 };
 
@@ -457,6 +491,8 @@ export const renderForecast = (ctx: ViewContext) => {
               : html`<div class="muted" style="font-size: 12px">${t("last.no_capacity")}</div>`}
           `
         : html`<div class="muted">${t("forecast.unavailable")}</div>`}
+
+      ${heatPumpBlock(ctx)}
 
       ${solarTomorrow !== null
         ? html`<div class="tiles">

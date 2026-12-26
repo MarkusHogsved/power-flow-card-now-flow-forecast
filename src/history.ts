@@ -1,6 +1,7 @@
 // Reads recorder history over the websocket and turns it into the series
 // that src/review.ts works on.
-import { friendlyName } from "./hass";
+import { friendlyName, readNumber } from "./hass";
+import { componentForecastKwh, energySeries, heatPumpName } from "./heatpump";
 import { LOAD_PALETTE } from "./model";
 import type { ReviewBattery, ReviewInput, ReviewLoad, Series } from "./review";
 import { mapSeries, sumSeries } from "./review";
@@ -9,6 +10,8 @@ import type { CardConfig, EntityList, HomeAssistant } from "./types";
 /** Compressed state from history/history_during_period (times in seconds). */
 interface CompressedState {
   s: string;
+  /** Attributes, only when fetched with them. */
+  a?: Record<string, unknown>;
   lu: number;
   lc?: number;
 }
@@ -33,6 +36,8 @@ export const reviewEntities = (config: CardConfig): string[] => {
     ]),
     ...(config.large_loads ?? []).flatMap((l) => [l.entity, l.soc, l.session_cost]),
     ...(config.phases ?? []),
+    config.heat_pump?.energy,
+    config.heat_pump?.heat,
   ];
   return [...new Set(ids.filter((id): id is string => !!id))];
 };
@@ -63,6 +68,30 @@ export const fetchHistory = async (
   return Object.fromEntries(entityIds.map((id) => [id, toSeries(raw?.[id])]));
 };
 
+/**
+ * One entity's attributes as they stood at time t (the state that held then),
+ * e.g. the LoadCast forecast at the start of the Review period. null when
+ * the recorder has nothing.
+ */
+export const fetchAttributesAt = async (
+  hass: HomeAssistant,
+  entityId: string,
+  t: number,
+): Promise<Record<string, unknown> | null> => {
+  if (!hass.callWS) return null;
+  // A minute's window: the recorder answers with the state that held at its start
+  const raw = await hass.callWS<Record<string, CompressedState[]>>({
+    type: "history/history_during_period",
+    start_time: new Date(t).toISOString(),
+    end_time: new Date(t + 60_000).toISOString(),
+    entity_ids: [entityId],
+    minimal_response: false,
+    no_attributes: false,
+    significant_changes_only: false,
+  });
+  return raw?.[entityId]?.[0]?.a ?? null;
+};
+
 /** History in W, using the entity's current unit (history is fetched without attributes). */
 export const powerSeries = (hass: HomeAssistant, history: Record<string, Series>, ids: string[]): Series | undefined => {
   const parts = ids
@@ -84,6 +113,8 @@ export const buildReviewInput = (
   history: Record<string, Series>,
   start: number,
   end: number,
+  /** The LoadCast forecast sensor's attributes at `start`, for the heat pump's forecast. */
+  loadcastAtStart?: Record<string, unknown> | null,
 ): ReviewInput => {
   const grid = config.grid?.entity ? powerSeries(hass, history, [config.grid.entity]) : undefined;
   const batteries: ReviewBattery[] = (config.batteries ?? []).map((b, i, all) => {
@@ -128,5 +159,14 @@ export const buildReviewInput = (
     batteries,
     loads,
     phases: (config.phases ?? []).map((id) => present(history, id)).filter((s): s is Series => !!s),
+    heatPump: config.heat_pump
+      ? {
+          name: heatPumpName(config),
+          energy: energySeries(hass, history, config.heat_pump.energy),
+          heat: energySeries(hass, history, config.heat_pump.heat),
+          forecast24hKwh: componentForecastKwh(loadcastAtStart, config.heat_pump.loadcast_component),
+          copYesterday: readNumber(hass, config.heat_pump.cop_yesterday),
+        }
+      : undefined,
   };
 };

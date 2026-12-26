@@ -1,6 +1,7 @@
 import { html, nothing, svg } from "lit";
 import { formatEnergy, formatNumber, formatPercent, formatPower } from "../hass";
 import { COLORS } from "../model";
+import type { HeatPumpReview } from "../heatpump";
 import type { Review, ReviewEvent, Verdict } from "../review";
 import { t } from "../strings";
 import type { HomeAssistant } from "../types";
@@ -243,6 +244,55 @@ const eventCard = (ctx: ViewContext, e: ReviewEvent, unit: string, avgPrice: num
   `;
 };
 
+/**
+ * The heat pump's tiles for the period: electricity used (with LoadCast's
+ * forecast for the same length of time), heat given and the COP that gives,
+ * with yesterday's COP beside it. "–" for what is not known.
+ */
+export const heatPumpReviewTexts = (hass: HomeAssistant, h: HeatPumpReview) => {
+  const fmtCop = (v: number) => formatNumber(hass, v, 1);
+  return {
+    title: h.name,
+    tiles: [
+      {
+        key: "electricity",
+        label: t("heat_pump.electricity"),
+        value: h.electricityKwh !== null ? formatEnergy(hass, h.electricityKwh) : "–",
+        sub: h.forecastKwh !== null ? t("heat_pump.forecast_vs", { energy: formatEnergy(hass, h.forecastKwh) }) : "",
+      },
+      { key: "heat", label: t("heat_pump.heat"), value: h.heatKwh !== null ? formatEnergy(hass, h.heatKwh) : "–", sub: "" },
+      {
+        key: "cop",
+        label: t("heat_pump.cop"),
+        value: h.cop !== null ? fmtCop(h.cop) : "–",
+        sub: h.copYesterday !== null
+          ? t("heat_pump.cop_yesterday", { cop: fmtCop(h.copYesterday) })
+          : h.cop === null && h.electricityKwh !== null && h.heatKwh !== null
+            ? t("heat_pump.cop_too_little")
+            : "",
+      },
+    ],
+  };
+};
+
+const heatPumpBlock = (ctx: ViewContext, h: HeatPumpReview) => {
+  const x = heatPumpReviewTexts(ctx.hass, h);
+  const hp = ctx.config.heat_pump;
+  const entity: Record<string, string | undefined> = { electricity: hp?.energy, heat: hp?.heat, cop: hp?.cop_yesterday ?? hp?.cop };
+  return html`
+    <div class="heat-pump">
+      <span class="section-title">${x.title}</span>
+      <div class="hp-tiles">
+        ${x.tiles.map(
+          (tile) => html`<div class="stat" @click=${() => ctx.moreInfo(entity[tile.key])}>
+            <span class="muted">${tile.label}</span><b>${tile.value}</b><span class="muted">${tile.sub}</span>
+          </div>`,
+        )}
+      </div>
+    </div>
+  `;
+};
+
 export const renderReview = (ctx: ViewContext, state: ReviewState, setHours: (h: ReviewHours) => void) => {
   const { hass, config, model: m } = ctx;
   const r = state.data;
@@ -292,6 +342,8 @@ export const renderReview = (ctx: ViewContext, state: ReviewState, setHours: (h:
       </div>
 
       ${r.prices.length || r.importBuckets.some(Number.isFinite) ? html`${chart(r, state.hours)}${legend(r, r.lowestSoc?.name)}` : nothing}
+
+      ${r.heatPump ? heatPumpBlock(ctx, r.heatPump) : nothing}
 
       <div class="events">
         <span class="section-title">${t("review.what_happened")}</span>

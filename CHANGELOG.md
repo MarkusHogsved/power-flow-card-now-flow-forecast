@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.15.0
+
+- Heat pump COP, with the new optional `heat_pump` block (`name`, `cop`,
+  `cop_yesterday`, `energy`, `heat`, `loadcast_component`). Forecast shows
+  the pump's electricity for the next 24 h from its LoadCast component
+  (`components[...].forecast_24h_kwh`), the current COP and the heat to
+  expect (forecast × COP). Review shows, for the 12 h / 24 h period,
+  electricity used and heat produced (deltas of the two counters), the COP
+  that gives (from 0.5 kWh of electricity), LoadCast's forecast for the same
+  period - read from the forecast sensor's history at the period start,
+  scaled to the period's length - and yesterday's COP. A counter that resets
+  during the period, or has no value at its start, counts as unknown (–). Without
+  `heat_pump` nothing changes.
+
 ## 0.14.1
 
 - Tree layout: tomorrow at a glance - the solar forecast
