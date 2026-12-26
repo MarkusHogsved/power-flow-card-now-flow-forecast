@@ -307,4 +307,28 @@ describe("history", () => {
     expect(input.batteries[1].power).toEqual([{ t: 0, v: 1500 }]);
     expect(input.batteries.map((b) => b.primary)).toEqual([false, true]);
   });
+
+  test("a battery's charging that is also a large load comes once, as the battery", () => {
+    const hass = makeHass({ "sensor.ups_power": "900", "sensor.ups_out": "0", "sensor.pump": "900" });
+    const names = (battery: object) =>
+      buildReviewInput(
+        hass,
+        {
+          ...houseConfig,
+          batteries: [{ name: "UPS", state_of_charge: "sensor.ups", inside_home: true, ...battery }],
+          large_loads: [
+            { name: "UPS", entity: "sensor.ups_power", under: "Garage" },
+            { name: "Pump", entity: "sensor.pump" },
+          ],
+        },
+        { "sensor.ups_power": [{ t: 0, v: 900 }], "sensor.ups_out": [{ t: 0, v: 0 }], "sensor.pump": [{ t: 0, v: 900 }] },
+        0,
+        H,
+      ).loads.map((l) => l.name);
+    expect(names({ entity: "sensor.ups_power" })).toEqual(["Pump"]);
+    expect(names({ charge_entity: "sensor.ups_power", discharge_entity: "sensor.ups_out" })).toEqual(["Pump"]);
+    // Inverted or summed with others, the sensor is not the battery's charging as such
+    expect(names({ entity: "sensor.ups_power", invert_state: true })).toEqual(["UPS", "Pump"]);
+    expect(names({ entity: ["sensor.ups_power", "sensor.other"] })).toEqual(["UPS", "Pump"]);
+  });
 });

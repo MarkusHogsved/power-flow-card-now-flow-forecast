@@ -135,7 +135,14 @@ export const buildReviewInput = (
       primary: i === (firstOutside >= 0 ? firstOutside : 0),
     };
   });
+  // A battery's charging also set up as a large load (a UPS drawn under its building in Now): the battery lists it
+  const isBatteryCharge = (id: string) =>
+    (config.batteries ?? []).some((b) => {
+      const ids = b.entity !== undefined ? (b.invert_state ? [] : list(b.entity)) : list(b.charge_entity);
+      return ids.length === 1 && ids[0] === id;
+    });
   const loads: ReviewLoad[] = (config.large_loads ?? []).flatMap((l, i) => {
+    if (isBatteryCharge(l.entity)) return [];
     const power = powerSeries(hass, history, [l.entity]);
     return power
       ? [{
