@@ -19,7 +19,7 @@ import {
 } from "../forecast";
 import { formatEnergy, formatNumber, formatPercent, formatUntil, readNumber } from "../hass";
 import { heatPumpForecast, type HeatPumpForecast } from "../heatpump";
-import { COLORS } from "../model";
+import { COLORS, type LoadState } from "../model";
 import { t } from "../strings";
 import type { HomeAssistant } from "../types";
 import type { ViewContext } from "./context";
@@ -40,6 +40,20 @@ const grid = (ticks: number[], y: (v: number) => number) =>
       <text x=${W} y=${(y(v) - 2).toFixed(1)} text-anchor="end">${t("forecast.axis", { value: String(v) })}</text>
     `,
   );
+
+/** "EV 46 % → 80 %", or "Guest car 7.3 kWh of 40 kWh" when the level is unknown. */
+export const vehicleLabel = (hass: HomeAssistant, v: LoadState): string =>
+  v.guest
+    ? t("last.vehicle_guest", {
+        name: v.name,
+        charged: formatEnergy(hass, v.guest.chargedKwh),
+        target: formatEnergy(hass, v.guest.targetKwh),
+      })
+    : t("last.vehicle", {
+        name: v.name,
+        soc: formatPercent(hass, v.soc as number),
+        limit: formatPercent(hass, v.socLimit as number),
+      });
 
 /** A vehicle's planned charging on top of the home demand, per hour. */
 export interface VehicleLayer {
@@ -187,7 +201,9 @@ export const forecastData = (ctx: ViewContext) => {
     .map((v) => {
       const plan = v.plan && v.plan.end > now ? v.plan : null;
       return { v, kwh: v.toLimitKwh as number, plan, byHour: plan ? vehicleByHour(hours, v.toLimitKwh as number, plan, now) : null };
-    });
+    })
+    // A guest stops at its own unknown limit: without a plan it only counts while it charges
+    .filter((x) => !x.v.guest || x.plan !== null || x.v.powerW >= 100);
   const planned = vehicles.filter((x) => x.byHour);
   const evLayer: VehicleLayer | null = planned.length
     ? { kwh: hours.map((_, i) => planned.reduce((s, x) => s + (x.byHour as number[])[i], 0)), color: planned[0].v.color }
@@ -429,11 +445,7 @@ export const renderForecast = (ctx: ViewContext) => {
                 <div class="battery-bar">
                   <div class="row">
                     <span class="muted">
-                      ${t("last.vehicle", {
-                        name: x.v.name,
-                        soc: formatPercent(hass, x.v.soc as number),
-                        limit: formatPercent(hass, x.v.socLimit as number),
-                      })}
+                      ${vehicleLabel(hass, x.v)}
                       <br />${x.plan
                         ? t("last.vehicle_planned", { from: at(x.plan.start), to: at(x.plan.end) })
                         : t("last.vehicle_unplanned")}

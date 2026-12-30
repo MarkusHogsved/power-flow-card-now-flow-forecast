@@ -58,14 +58,16 @@ const cell = (ctx: ViewContext, b: BatteryState) => html`
 /** Vehicle lines on a load tile: level → limit, energy left and finish time, cost at the spot price. */
 export const vehicleTexts = (ctx: ViewContext, l: LoadState): { level: string; left: string; cost: string } | null => {
   const { hass, model: m } = ctx;
-  if (l.soc === undefined || l.soc === null) return null;
-  const atLimit = l.socLimit != null && l.soc >= l.socLimit - 0.5;
-  const level =
-    l.socLimit == null
-      ? formatPercent(hass, l.soc)
+  if (!l.guest && (l.soc === undefined || l.soc === null)) return null;
+  const soc = l.soc ?? 0;
+  const atLimit = !l.guest && l.socLimit != null && soc >= l.socLimit - 0.5;
+  const level = l.guest
+    ? t("load.guest_energy", { charged: formatEnergy(hass, l.guest.chargedKwh), target: formatEnergy(hass, l.guest.targetKwh) })
+    : l.socLimit == null
+      ? formatPercent(hass, soc)
       : atLimit
-        ? t("load.at_limit", { soc: formatPercent(hass, l.soc) })
-        : t("load.soc_to_limit", { soc: formatPercent(hass, l.soc), limit: formatPercent(hass, l.socLimit) });
+        ? t("load.at_limit", { soc: formatPercent(hass, soc) })
+        : t("load.soc_to_limit", { soc: formatPercent(hass, soc), limit: formatPercent(hass, l.socLimit) });
   let left = "";
   let cost = "";
   const price = l.costPrice ?? m.price;
