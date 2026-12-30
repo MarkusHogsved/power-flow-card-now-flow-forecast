@@ -73,7 +73,8 @@ const readDateTime = (hass: HomeAssistant, entityId: string | undefined): Date |
 };
 
 const vehicle = (hass: HomeAssistant, l: LoadConfig): Partial<LoadState> => {
-  if (!l.soc) return {};
+  const guest = l.guest && hass.states[l.guest.active]?.state === "on" ? l.guest : null;
+  if (!l.soc && !guest) return {};
   const soc = readNumber(hass, l.soc);
   const socLimit = typeof l.soc_limit === "number" ? l.soc_limit : readNumber(hass, l.soc_limit);
   const toLimitKwh =
@@ -85,12 +86,12 @@ const vehicle = (hass: HomeAssistant, l: LoadConfig): Partial<LoadState> => {
   const start = readDateTime(hass, l.charge_plan?.[0]);
   const end = readDateTime(hass, l.charge_plan?.[1]);
   const plan = start && end && end > start ? { start, end } : null;
-  if (l.guest && hass.states[l.guest.active]?.state === "on") {
+  if (guest) {
     // The car's own battery level, limit and position say nothing about a guest
-    const targetKwh = (typeof l.guest.energy === "number" ? l.guest.energy : readNumber(hass, l.guest.energy)) ?? 0;
-    const chargedKwh = (l.guest.charged ? readNumber(hass, l.guest.charged) : null) ?? 0;
+    const targetKwh = (typeof guest.energy === "number" ? guest.energy : readNumber(hass, guest.energy)) ?? 0;
+    const chargedKwh = (guest.charged ? readNumber(hass, guest.charged) : null) ?? 0;
     return {
-      name: l.guest.name ?? t("load.guest"),
+      name: guest.name ?? t("load.guest"),
       soc: null,
       socLimit: null,
       toLimitKwh: Math.max(targetKwh - chargedKwh, 0),
@@ -132,7 +133,7 @@ export interface Model {
   batteryDischargeW: number;
   /** Large loads at or above their threshold, highest power first. */
   running: LoadState[];
-  /** Large loads that are a vehicle (have `soc`), running or not, in config order. */
+  /** Large loads that are a vehicle (have `soc`, or an active `guest`), running or not, in config order. */
   vehicles: LoadState[];
   /** Large loads below their threshold, in config order. */
   stopped: LoadState[];

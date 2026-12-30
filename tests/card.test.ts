@@ -324,6 +324,11 @@ describe("card", () => {
     expect(text).toMatch(/7\.3 kWh of 40(\.0)? kWh/);
     expect(text).not.toContain("at limit");
 
+    // a charger without a car of its own (no `soc`) shows the guest just the same
+    const { soc: _soc, soc_limit: _limit, capacity_kwh: _capacity, presence: _presence, ...charger } = ev;
+    expect(await show("now", charger as typeof ev)).toMatch(/Guest car.*7\.3 kWh of 40(\.0)? kWh/);
+    expect(await show("forecast", charger as typeof ev)).toContain("+ 33 kWh car");
+
     // the plan is over and the guest has stopped by itself: nothing left to count
     states["input_datetime.plan_start"] = new Date(now.getTime() - 5 * 3_600_000).toISOString();
     states["input_datetime.plan_end"] = new Date(now.getTime() - 3_600_000).toISOString();
