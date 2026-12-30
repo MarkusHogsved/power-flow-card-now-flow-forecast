@@ -1,4 +1,5 @@
 import { friendlyName, readNumber, readPowerSumW, readPowerW } from "./hass";
+import { t } from "./strings";
 import type { BuildingConfig, CardConfig, HomeAssistant, LoadConfig } from "./types";
 
 /** Below this, a power reading counts as zero (W). */
@@ -54,6 +55,8 @@ export interface LoadState {
   sessionCost?: number | null;
   /** Planned charging window from `charge_plan`, null when not set or unreadable. */
   plan?: { start: Date; end: Date } | null;
+  /** Another car is on the charger (`guest`): energy instead of battery level. */
+  guest?: { chargedKwh: number; targetKwh: number } | null;
   /** False when `presence` says the vehicle is away. */
   home?: boolean;
   /** Large loads: name or entity of the `loads[]` entry it is measured inside. */
@@ -82,6 +85,22 @@ const vehicle = (hass: HomeAssistant, l: LoadConfig): Partial<LoadState> => {
   const start = readDateTime(hass, l.charge_plan?.[0]);
   const end = readDateTime(hass, l.charge_plan?.[1]);
   const plan = start && end && end > start ? { start, end } : null;
+  if (l.guest && hass.states[l.guest.active]?.state === "on") {
+    // The car's own battery level, limit and position say nothing about a guest
+    const targetKwh = (typeof l.guest.energy === "number" ? l.guest.energy : readNumber(hass, l.guest.energy)) ?? 0;
+    const chargedKwh = (l.guest.charged ? readNumber(hass, l.guest.charged) : null) ?? 0;
+    return {
+      name: l.guest.name ?? t("load.guest"),
+      soc: null,
+      socLimit: null,
+      toLimitKwh: Math.max(targetKwh - chargedKwh, 0),
+      costPrice,
+      sessionCost,
+      plan,
+      home: true,
+      guest: { chargedKwh, targetKwh },
+    };
+  }
   const presence = l.presence === undefined ? [] : Array.isArray(l.presence) ? l.presence : [l.presence];
   const home = presence.every((id) => {
     const s = hass.states[id]?.state;

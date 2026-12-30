@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.0
+
+- A guest's car on the charger: new optional `large_loads[].guest` (`active`,
+  `energy`, `charged`, `name`). While `active` is on, the tile and Forecast
+  use energy (*7.3 kWh of 40 kWh*) instead of the own car's battery level,
+  limit and position. Before, a planned guest charge was missing from Forecast
+  whenever the own car was at its limit. Without `guest` nothing changes.
+
 ## 0.15.1
 
 - Review lists a battery's charging once when its power sensor is also set up

@@ -117,6 +117,12 @@ export interface LoadConfig {
    * tracker that drops out has rarely moved).
    */
   presence?: string | string[];
+  /**
+   * Another car on the same charger, whose battery level is unknown. While
+   * `active` is on, the load is planned by energy instead of battery level:
+   * `energy` (kWh to charge) minus `charged` (kWh so far this session).
+   */
+  guest?: { active: string; energy: string | number; charged?: string; name?: string };
   /** What the current charging session has cost so far (an entity in the price's currency). The tile then shows the whole session: this plus what is left to the limit. */
   session_cost?: string;
   /**

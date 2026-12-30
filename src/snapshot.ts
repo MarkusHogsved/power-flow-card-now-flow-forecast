@@ -8,7 +8,7 @@ import { t } from "./strings";
 import type { CardConfig, HomeAssistant } from "./types";
 import type { ViewContext } from "./views/context";
 import { flowData } from "./views/flow";
-import { forecastData } from "./views/forecast";
+import { forecastData, vehicleLabel } from "./views/forecast";
 import { nowFigures, phaseBar, vehicleTexts } from "./views/now";
 import {
   ICONS,
@@ -215,11 +215,7 @@ export const forecastSnapshot = (ctx: ViewContext) => {
       frac: d.homeDemand / d.scale,
     },
     ...d.vehicles.map((x) => ({
-      label: t("last.vehicle", {
-        name: x.v.name,
-        soc: formatPercent(hass, x.v.soc as number),
-        limit: formatPercent(hass, x.v.socLimit as number),
-      }),
+      label: vehicleLabel(hass, x.v),
       sub: x.plan ? t("last.vehicle_planned", { from: d.at(x.plan.start), to: d.at(x.plan.end) }) : t("last.vehicle_unplanned"),
       value: `~${formatEnergy(hass, x.kwh)}`,
       color: rgb(x.v.color),

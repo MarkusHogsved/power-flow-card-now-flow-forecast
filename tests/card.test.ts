@@ -281,6 +281,62 @@ describe("card", () => {
     expect(root(card).textContent).not.toContain("kWh car");
   });
 
+  test("A guest's car is planned by energy, not by the own car's battery level", async () => {
+    const now = new Date();
+    const forecast = Array.from({ length: 24 }, (_, i) => {
+      const d = new Date(now);
+      d.setMinutes(0, 0, 0);
+      d.setHours(d.getHours() + i);
+      return { period_start: d.toISOString(), kwh: 1, kwh_p10: 0.8, kwh_p90: 1.4 };
+    });
+    // The own car is at its limit and away; the guest has 7.3 of 40 kWh
+    const ev = {
+      ...houseConfig.large_loads![0],
+      soc: "sensor.ev_soc",
+      soc_limit: 80,
+      capacity_kwh: 79,
+      charge_plan: ["input_datetime.plan_start", "input_datetime.plan_end"] as [string, string],
+      presence: "device_tracker.ev",
+      guest: { active: "binary_sensor.guest", energy: "input_number.guest_kwh", charged: "sensor.session" },
+    };
+    const states = {
+      ...eveningStates,
+      "sensor.loadcast": ["24", { forecast }],
+      "sensor.ev_soc": ["81", { unit_of_measurement: "%" }],
+      "device_tracker.ev": "not_home",
+      "binary_sensor.guest": "on",
+      "input_number.guest_kwh": "40",
+      "sensor.session": "7.3",
+      "input_datetime.plan_start": new Date(now.getTime() + 2 * 3_600_000).toISOString(),
+      "input_datetime.plan_end": new Date(now.getTime() + 5 * 3_600_000).toISOString(),
+    } as typeof eveningStates;
+    const show = async (view: "forecast" | "now", l = ev) => {
+      const card = await mount({ ...houseConfig, default_view: view, large_loads: [l] }, states);
+      return root(card).textContent?.replace(/\s+/g, " ") ?? "";
+    };
+    let text = await show("forecast");
+    expect(text).toContain("+ 33 kWh car");
+    expect(text).toMatch(/Guest car 7\.3 kWh of 40(\.0)? kWh/);
+    expect(text).toContain("bought from the grid");
+    states[ev.entity] = ["10800", { unit_of_measurement: "W" }];
+    text = await show("now");
+    expect(text).toContain("Guest car");
+    expect(text).toMatch(/7\.3 kWh of 40(\.0)? kWh/);
+    expect(text).not.toContain("at limit");
+
+    // the plan is over and the guest has stopped by itself: nothing left to count
+    states["input_datetime.plan_start"] = new Date(now.getTime() - 5 * 3_600_000).toISOString();
+    states["input_datetime.plan_end"] = new Date(now.getTime() - 3_600_000).toISOString();
+    states[ev.entity] = ["0", { unit_of_measurement: "W" }];
+    expect(await show("forecast")).not.toContain("Guest car");
+
+    // no guest: the own car as before
+    states["binary_sensor.guest"] = "off";
+    states["device_tracker.ev"] = "home";
+    states["sensor.ev_soc"] = ["46", { unit_of_measurement: "%" }];
+    expect(await show("forecast")).toMatch(/EV 46\s?% → 80\s?%/);
+  });
+
   test("Forecast shows the solar forecast and the planned grid charging: when and how much", async () => {
     const now = new Date();
     const hourStart = new Date(now);
